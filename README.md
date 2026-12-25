@@ -72,25 +72,22 @@
 - **车机引擎**：Godot **3.2.2** 运行时的 `ap_visualization.zip`。
   - 已验证基准原包 SHA-256：`de19bdb307f9d75a5684745602d7da0356d2a789592e6d827d0462460f74bcce`
   - 若你的车机固件版本不同（原包 SHA-256 不一致），只要场景路径与 Godot 3.2.2 格式兼容通常也可工作，但请务必先做好备份再测试。
-- **权限**：需自行具备车机文件读写及重启 `apviz` 的能力。
+- **权限**：需自行具备车机 root SSH 权限（能读写 `/home`、执行 `mount --bind` 及 `sv restart apviz`）。
 
 ---
 
 ## 安装说明
 
 > [!CAUTION]
-> 请务必在**驻车（P 挡）**状态下操作，并在修改前完成原包备份与校验。
+> 请务必在**驻车（P 挡）**状态下操作。车机 `/usr` 分区默认只读，**请勿直接覆写原厂文件**，本方案采用 `mount --bind` 无损挂载覆盖，随时可卸载还原。
 
-### 1. 备份原车资产包
+### 1. 获取原车资产包
 
-从车机获取并备份原版 `/usr/tesla/UI/assets/ap_visualization.zip`：
-
-- 在车机上可写且空间充足的位置保留一份备份，同时在电脑本地也保存一份。
-- 记录原包的 `sha256sum` 校验值，以及原文件的所有者与权限（如 `ls -la /usr/tesla/UI/assets/ap_visualization.zip`）。
+从车机复制原版 `/usr/tesla/UI/assets/ap_visualization.zip` 到电脑本地，并记录其 `sha256sum` 校验值（建议顺手保留一份原包备份）。
 
 ### 2. 将 `resources/` 合并进原版 `ap_visualization.zip`
 
-在电脑上基于原版 `ap_visualization.zip` 副本生成新包，将本仓库 `resources/` 下的所有文件写入 zip 根目录：
+在电脑上基于原版 `ap_visualization.zip` 副本生成新包（例如 `ap_visualization_rb22.zip`），将本仓库 `resources/` 下的所有文件写入 zip 根目录：
 
 - **覆盖** zip 内已有的 2 个文件：
   - `Ego/3/Model_3.tscn`
@@ -105,25 +102,37 @@
 2. **不要在 zip 根目录多套一层 `resources/`**——新 zip 的根目录应直接包含 `.import/`、`Ego/` 等路径。
 3. 合并完成后，校验新 zip 完整性（如 `unzip -t` 或 Python `ZipFile.testzip()` 无错误），并确认总条目数比原包正好增加 **52** 个。
 
-### 3. 部署到车机
+### 3. 上传并 `mount --bind` 生效
 
-1. 将合并好的新 `ap_visualization.zip` 传到车机的临时路径。
-2. 对比电脑端与车机临时文件的 `sha256sum`，确认传输无损。
-3. 替换 `/usr/tesla/UI/assets/ap_visualization.zip`，并保持与原文件一致的所有者与读写权限。
-4. **重启 `apviz` 服务**（只需重启可视化进程，**不要重启整台车机**）：
-   - Tesla Intel Atom 车机通常使用 `runit`（`sv`）管理服务，先检查状态再重启：
+1. **上传新包到车机可写目录**（如 `/home/apviz_backup/ap_visualization_rb22.zip`）：
+   - 先确认 `/home` 有足够剩余空间（> 200 MB）。
+   - 推荐先在车机上 `cp /usr/tesla/UI/assets/ap_visualization.zip /home/apviz_backup/ap_visualization_rb22.zip`，再用 `rsync` 从电脑增量同步，可把实际传输量从 ~125 MB 降到 ~5 MB。
+   - 核对车机上新包的 `sha256sum` 与电脑端完全一致，并确保权限为 `root:root 0644`：
      ```bash
-     sv status apviz
-     sv restart apviz
+     chown root:root /home/apviz_backup/ap_visualization_rb22.zip
+     chmod 644 /home/apviz_backup/ap_visualization_rb22.zip
      ```
-     若提示找不到服务，先查看 `/etc/service/` 或 `/service/` 下的实际服务目录名（例如 `sv restart /etc/service/apviz`）。
-   - 若环境中无 `sv`，可先用 `ps aux | grep -E 'godot|apviz'` 找到加载 `ap_visualization.zip` 的 `godot` 进程 PID，执行 `kill <PID>` 让守护进程自动重新拉起（切勿误杀其它系统进程）。
-5. **检查日志验证加载结果**：
+2. **使用 `mount --bind` 覆盖原厂路径**（不要修改原文件）：
+   - 如果之前已经挂载过旧版本，先卸载：
+     ```bash
+     umount -l /usr/tesla/UI/assets/ap_visualization.zip
+     ```
+   - 挂载新包：
+     ```bash
+     mount --bind /home/apviz_backup/ap_visualization_rb22.zip /usr/tesla/UI/assets/ap_visualization.zip
+     ```
+3. **重启 `apviz` 服务**（只需重启可视化进程，**不要重启整台车机**）：
+   ```bash
+   sv restart apviz
+   ```
+   > [!NOTE]
+   > 车机重启后 `mount --bind` 会自动失效并恢复原厂模型；如需持久化，需自行在车机启动流程中重新挂载。
+4. **检查日志验证加载结果**：
    等待几秒待新进程拉起后，查看最新日志：
    ```bash
    tail -n 100 /var/log/apviz/current
    ```
-   - 应能看到新时间戳下的 `Loading ego model`；
+   - 应能看到新时间戳下的 `Loading ego model:res://Ego/3/Model_3.tscn` 与正常出帧日志（`drawn frames` / `avg frame rate`）；
    - 不应出现 `failed to find ego/model` 或 `Ego/F1` / `.import/F1_` 相关的资源加载报错。
 
 ---
@@ -141,11 +150,13 @@
 
 ## 还原原厂
 
-若出现异常或需要恢复原厂模型：
+由于全程采用 `mount --bind`、原厂文件未被改动，还原非常安全快捷：
 
-1. 将之前备份的原版 `ap_visualization.zip` 覆盖回 `/usr/tesla/UI/assets/ap_visualization.zip`（保持原所有者与权限）。
-2. 用 `sha256sum` 确认与原包校验值一致。
-3. 重启 `apviz` 即可。
+- **立即还原**（无需重启车机）：
+  ```bash
+  umount -l /usr/tesla/UI/assets/ap_visualization.zip && sv restart apviz
+  ```
+- **或直接重启车机**：`bind mount` 会自动失效，恢复原厂模型。
 
 ---
 
