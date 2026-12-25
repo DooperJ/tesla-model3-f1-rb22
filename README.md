@@ -1,6 +1,9 @@
-# Tesla Model 3 AP 可视化自车模型：F1 RB22（v1.1）
+# Tesla Model 3（Intel Atom 车机）AP 可视化自车模型：F1 RB22（v1.1）
 
-将 Tesla Model 3 车机 Autopilot 可视化界面中的自车模型替换为 1:1 比例的 2026 规则 F1 赛车（Red Bull RB22）。
+> [!IMPORTANT]
+> **仅适用于 Intel Atom（MCU2）车机的 Tesla Model 3**（不适用于 AMD Ryzen / MCU3 车机及其他车型）。
+
+将 Tesla Model 3（Intel Atom 车机）Autopilot 可视化界面中的自车模型替换为 1:1 比例的 2026 规则 F1 赛车（Red Bull RB22）。
 
 本仓库仅提供需要**替换与新增的增量资源文件**，不包含任何 Tesla 原厂资产或二进制文件；使用时需将其合并进你本车原版的 `ap_visualization.zip`。
 
@@ -38,6 +41,7 @@
 
 ## 适用前提
 
+- **车机硬件**：**仅限 Intel Atom（MCU2）车机**，不适用于 AMD Ryzen（MCU3）车机。
 - **车型**：Tesla Model 3（`load_ego:MODEL_3`，加载 `res://Ego/3/Model_3.tscn`）。
 - **轮毂配置**：`PINWHEEL_18`（加载 `res://Ego/Wheels/Wheel_Pinwheel.tscn`；其它轮毂配置未覆盖，需自行参考替换对应 `.tscn`）。
 - **车机引擎**：Godot **3.2.2** 运行时的 `ap_visualization.zip`。
