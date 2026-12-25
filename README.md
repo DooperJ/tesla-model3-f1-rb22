@@ -110,10 +110,21 @@
 1. 将合并好的新 `ap_visualization.zip` 传到车机的临时路径。
 2. 对比电脑端与车机临时文件的 `sha256sum`，确认传输无损。
 3. 替换 `/usr/tesla/UI/assets/ap_visualization.zip`，并保持与原文件一致的所有者与读写权限。
-4. 重启 `apviz` 服务。
-5. 查看 `/var/log/apviz/current`：
-   - 应能看到 `Loading ego model`；
-   - 不应出现 `failed to find ego/model` 或本包新增的资源加载报错。
+4. **重启 `apviz` 服务**（只需重启可视化进程，**不要重启整台车机**）：
+   - Tesla Intel Atom 车机通常使用 `runit`（`sv`）管理服务，先检查状态再重启：
+     ```bash
+     sv status apviz
+     sv restart apviz
+     ```
+     若提示找不到服务，先查看 `/etc/service/` 或 `/service/` 下的实际服务目录名（例如 `sv restart /etc/service/apviz`）。
+   - 若环境中无 `sv`，可先用 `ps aux | grep -E 'godot|apviz'` 找到加载 `ap_visualization.zip` 的 `godot` 进程 PID，执行 `kill <PID>` 让守护进程自动重新拉起（切勿误杀其它系统进程）。
+5. **检查日志验证加载结果**：
+   等待几秒待新进程拉起后，查看最新日志：
+   ```bash
+   tail -n 100 /var/log/apviz/current
+   ```
+   - 应能看到新时间戳下的 `Loading ego model`；
+   - 不应出现 `failed to find ego/model` 或 `Ego/F1` / `.import/F1_` 相关的资源加载报错。
 
 ---
 
